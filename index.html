@@ -46,7 +46,7 @@ button:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible
 .day{padding:8px 0;border-bottom:1px solid var(--line)}.dt{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.dt .stats{margin:0}
 .day .row{margin-top:6px}.day .row .btn,.day .row button{min-height:40px;font-size:14px}
 .steps{margin:12px 0 0;padding:12px 14px 12px 32px;background:light-dark(#e8f3ec,#1c2c24);border-radius:10px;font-size:14px}.steps li{margin:4px 0}
-#all{display:none;margin-top:14px}
+#trip{margin-top:12px}#all{width:100%}
 details{margin-top:26px;font-size:14px;color:var(--mute)}details summary{cursor:pointer;color:var(--ink);font-weight:500}
 details li{margin:4px 0}
 #map{height:100vh}
@@ -70,8 +70,17 @@ details li{margin:4px 0}
   <label id="drop" for="file">Drop a GPX, KML or GeoJSON file here, or click to choose one<input type="file" id="file" accept=".gpx,.kml,.json,.geojson" multiple hidden></label>
 
   <div id="status" role="status"></div>
+  <div id="trip" hidden>
+    <button id="all" type="button" class="mapy"></button>
+    <p class="dh">One file with every route below as its own route in Mapy.com, plus all your points.</p>
+    <ol class="steps" data-steps hidden>
+      <li>In the sheet, tap <b>Mapy.com</b> if it's there. Usually it isn't, so tap <b>Save to Files</b> and save.</li>
+      <li>Open the <b>Files</b> app and tap the file.</li>
+      <li>Tap the Share button, then <b>Mapy.com</b> (look under <i>More</i>). Or, in the Mapy.com app: <i>My Maps → Import GPX</i> and pick the file.</li>
+      <li>Mapy.com shows a preview with each route separately. Tap <b>Save selected</b> and choose the <b>Saved</b> folder.</li>
+    </ol>
+  </div>
   <div id="routes"></div>
-  <button id="all" type="button">Download all routes as one GPX</button>
 
   <div id="install"><b>Install on your iPhone:</b> tap the Share button in Safari, then <i>Add to Home Screen</i>.</div>
 
@@ -404,7 +413,9 @@ function km(m) { return m >= 1000 ? (m / 1000).toFixed(1) + " km" : Math.round(m
 function render() {
   layer.clearLayers();
   hint.style.display = routes.length ? "none" : "";
-  $("all").style.display = routes.filter(r => r.points.length >= 2).length > 1 ? "inline-flex" : "none";
+  const lines = routes.filter(r => r.points.length >= 2).length;
+  $("trip").hidden = lines < 2;
+  $("all").textContent = `Save GPX – all ${lines} routes in one file${canShareFiles ? " for Mapy.com app" : ""}`;
   $("routes").innerHTML = routes.map((r, i) => {
     const s = stats(r.points);
     const hasLine = r.points.length >= 2;
@@ -485,7 +496,12 @@ $("routes").addEventListener("click", e => {
   if (b.dataset.act === "send") sendToApp(b.closest(".card"), item.name, toGpx([item]));
   else download(item.name, toGpx([item]));
 });
-$("all").addEventListener("click", () => download("Israel Hiking Map routes", toGpx(routes)));
+let tripName = "";
+$("all").addEventListener("click", () => {
+  const name = tripName || "Israel Hiking Map routes";
+  if (canShareFiles) sendToApp($("trip"), name, toGpx(routes));
+  else download(name, toGpx(routes));
+});
 
 function addRoutes(list) {
   if (!list.length) throw new Error("No routes or points were found.");
@@ -527,7 +543,10 @@ async function loadShare(value) {
       const share = camelize(await res.json());
       const before = routes.length;
       const list = mergeDuplicates(fromDataContainer(share.dataContainer || {}, share.title));
-      if (list.length === 1 && (share.title || "").trim()) list[0].name = share.title.trim();
+      const title = (share.title || "").trim();
+      if (list.length === 1 && title) list[0].name = title;
+      if (list.length > 1 && title) list.forEach((r, k) => { r.name = r.name && r.name.trim() !== title ? `${title} – ${r.name.trim()}` : `${title} – ${k + 1}`; });
+      if (title) tripName = title;
       addRoutes(list);
       setStatus(`Loaded \u2068${(share.title || id).trim()}\u2069 (${routes.length - before} route${routes.length - before === 1 ? "" : "s"}).`);
       $("shareInput").value = "";
