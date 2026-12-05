@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Israel Hiking Map → Mapy.com</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="IHM → Mapy">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#1f7a4d">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f4ee,#14181a);--panel:light-dark(#fff,#1d2326);--ink:light-dark(#1d2a24,#e9ece8);--mute:light-dark(#5d6b64,#9aa7a1);--line:light-dark(#dcd8cc,#2e3639);--trail:#1f7a4d;--mapy:#c8102e;--warn:light-dark(#8a5a00,#f0c062)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;height:100vh;display:grid;grid-template-columns:minmax(340px,430px) 1fr}
+aside{overflow-y:auto;border-inline-end:1px solid var(--line);background:var(--panel);padding:max(22px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(40px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
+h1{font-size:26px;line-height:1.1;margin:0 0 6px}
+h1 b{color:var(--trail)}h1 i{font-style:normal;color:var(--mapy)}
+p.lead{color:var(--mute);margin:0 0 18px;font-size:15px}
+h2{font-size:15px;margin:22px 0 8px}
+form{display:flex;gap:8px}
+input[type=url],select{flex:1;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+button,.btn{font:inherit;font-size:15px;font-weight:500;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+button.go{background:var(--trail);border-color:var(--trail);color:#fff}
+.btn.mapy,button.mapy{background:var(--mapy);border-color:var(--mapy);color:#fff}
+.row .btn,.row button{flex:1 1 auto}
+#install{display:none;margin-top:14px;font-size:14px;background:light-dark(#e8f3ec,#1c2c24);border-radius:10px;padding:12px 14px}
+button:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #6aa8ff;outline-offset:2px}
+#drop{margin-top:10px;border:2px dashed var(--line);border-radius:10px;padding:18px;text-align:center;color:var(--mute);cursor:pointer;font-size:15px}
+#drop.on{border-color:var(--trail);color:var(--ink)}
+#status{min-height:22px;margin:12px 0 0;font-size:14px;color:var(--mute)}#status.err{color:var(--mapy)}
+.card{border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:12px;background:var(--bg)}
+.card h3{margin:0;font-size:17px;display:flex;gap:8px;align-items:center}
+.sw{width:14px;height:14px;border-radius:50%;flex:none}
+.stats{color:var(--mute);font-size:14px;margin:4px 0 10px;font-variant-numeric:tabular-nums}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.row label{font-size:14px;color:var(--mute)}
+.row select{flex:1 1 150px;padding:8px 10px}
+.note{font-size:13px;color:var(--warn);margin-top:8px}
+#all{display:none;margin-top:14px}
+details{margin-top:26px;font-size:14px;color:var(--mute)}details summary{cursor:pointer;color:var(--ink);font-weight:500}
+details li{margin:4px 0}
+#map{height:100vh}
+.empty{position:absolute;z-index:500;inset:auto 0 24px;margin:auto;width:max-content;max-width:90%;background:var(--panel);color:var(--ink);padding:10px 16px;border-radius:999px;box-shadow:0 2px 12px #0003;font-size:14px}
+@media(max-width:760px){body{display:block;height:auto}#map{height:40vh;height:40svh;position:sticky;top:0;z-index:1}aside{position:relative;z-index:2;border:0;border-radius:16px 16px 0 0;margin-top:-14px;padding-top:20px;box-shadow:0 -4px 16px #0002;min-height:60vh}h1{font-size:23px}}
+</style>
+</head>
+<body>
+<aside>
+  <h1><b>Israel Hiking Map</b> → <i>Mapy.com</i></h1>
+  <p class="lead">Bring routes you planned on Israel Hiking Map into Mapy.com, either as an exact GPX track or as a route Mapy.com plans again.</p>
+
+  <h2>1. Paste a share link</h2>
+  <form id="shareForm">
+    <input type="url" id="shareInput" placeholder="https://israelhiking.osm.org.il/share/…" autocomplete="off" autocapitalize="off" dir="ltr" enterkeyhint="go">
+    <button type="button" id="paste" aria-label="Paste link">Paste</button>
+    <button class="go" type="submit">Load</button>
+  </form>
+
+  <h2>…or open an exported file</h2>
+  <label id="drop" for="file">Drop a GPX, KML or GeoJSON file here, or click to choose one<input type="file" id="file" accept=".gpx,.kml,.json,.geojson" multiple hidden></label>
+
+  <div id="status" role="status"></div>
+  <div id="routes"></div>
+  <button id="all" type="button">Download all routes as one GPX</button>
+
+  <div id="install"><b>Install on your iPhone:</b> tap the Share button in Safari, then <i>Add to Home Screen</i>.</div>
+
+  <details>
+    <summary>How to get it into Mapy.com</summary>
+    <ol>
+      <li><b>Exact track (GPX):</b> download the GPX, then on mapy.com open <i>My Maps → Import GPX</i> (or in the app: <i>My Maps → Saved → Import</i>). The line stays exactly as you drew it.</li>
+      <li><b>Open in Mapy.com:</b> opens Mapy.com's route planner with your start, end and up to 15 via points, so you can edit it there and save it to My Maps. Mapy.com plans the route again on its own trails, so it can differ slightly from the original.</li>
+      <li><b>On iPhone:</b> <i>Send to Mapy.com app</i> opens the share sheet. Pick the Mapy.com app (it may be under <i>More</i>) and it imports the GPX. You can also save it to Files and import it from Mapy.com.</li>
+      <li>Points you marked on the map are added to the GPX as waypoints.</li>
+      <li><b>Shortcut:</b> you can open this page with <code>?s=</code> followed by a share link to load that route right away. That lets an iOS Shortcut send links here from the share sheet.</li>
+    </ol>
+  </details>
+</aside>
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+const IHM_HOSTS = ["https://israelhiking.osm.org.il", "https://mapeak.com"];
+const MAPY_MAX_POINTS = 17;
+const PALETTE = ["#1f7a4d", "#c8102e", "#1d5fbf", "#9b4dca", "#d9730d", "#0f8b8d"];
+const ROUTE_TYPES = [
+  ["foot_hiking", "Hiking (tourist trails)"],
+  ["foot_fast", "Walking (shortest)"],
+  ["bike_mountain", "Mountain bike"],
+  ["bike_road", "Road bike"],
+  ["car_fast", "Car (fastest)"],
+  ["car_short", "Car (shortest)"]
+];
+const IHM_TO_MAPY = { Hike: "foot_hiking", Bike: "bike_mountain", "4WD": "car_short", None: "foot_hiking" };
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+let routes = [];
+const canShareFiles = (() => {
+  try { return !!(navigator.canShare && navigator.canShare({ files: [new File(["x"], "t.gpx", { type: "application/gpx+xml" })] })); } catch { return false; }
+})();
+
+const map = L.map("map", { zoomControl: true }).setView([31.6, 35.0], 8);
+L.tileLayer("https://israelhiking.osm.org.il/English/Tiles/{z}/{x}/{y}.png", {
+  maxNativeZoom: 16, maxZoom: 18,
+  attribution: '© <a href="https://israelhiking.osm.org.il">Israel Hiking Map</a> CC BY-NC-SA · data © OpenStreetMap contributors'
+}).addTo(map);
+const layer = L.featureGroup().addTo(map);
+const hint = Object.assign(document.createElement("div"), { className: "empty", textContent: "Your routes will appear here" });
+$("map").appendChild(hint);
+
+function setStatus(msg, isErr) { $("status").textContent = msg; $("status").className = isErr ? "err" : ""; }
+
+function camelize(o) {
+  if (Array.isArray(o)) return o.map(camelize);
+  if (o && typeof o === "object") {
+    const r = {};
+    for (const k in o) r[k.charAt(0).toLowerCase() + k.slice(1)] = camelize(o[k]);
+    return r;
+  }
+  return o;
+}
+
+function fromDataContainer(dc, fallbackName) {
+  dc = camelize(dc);
+  const out = [];
+  (dc.routes || []).forEach((r, i) => {
+    const segs = r.segments || [];
+    const points = [];
+    const via = [];
+    const types = {};
+    for (const s of segs) {
+      for (const p of s.latlngs || []) points.push([p.lat, p.lng, p.alt]);
+      if (s.routePoint) via.push([s.routePoint.lat, s.routePoint.lng]);
+      if (s.routingType) types[s.routingType] = (types[s.routingType] || 0) + 1;
+    }
+    const routingType = Object.keys(types).sort((a, b) => types[b] - types[a])[0];
+    const markers = (r.markers || []).map(m => ({ lat: m.latlng.lat, lng: m.latlng.lng, name: m.title, desc: m.description }));
+    if (points.length < 2 && !markers.length) return;
+    out.push({ name: r.name || fallbackName || `Route ${i + 1}`, desc: r.description, color: r.color, routingType, points, via, markers });
+  });
+  return out;
+}
+
+function fromGpx(text, fileName) {
+  const doc = new DOMParser().parseFromString(text, "application/xml");
+  if (doc.querySelector("parsererror")) throw new Error("This GPX file could not be read.");
+  const tag = (el, n) => el.getElementsByTagName(n);
+  const val = (el, n) => { const c = [...el.children].find(x => x.localName === n); return c ? c.textContent.trim() : ""; };
+  const pt = e => [+e.getAttribute("lat"), +e.getAttribute("lon"), tag(e, "ele")[0] ? +tag(e, "ele")[0].textContent : undefined];
+  const out = [];
+  for (const trk of tag(doc, "trk")) {
+    const segs = [...tag(trk, "trkseg")].map(s => [...tag(s, "trkpt")].map(pt)).filter(s => s.length);
+    const points = segs.flat();
+    if (points.length < 2) continue;
+    const via = [points[0], ...segs.map(s => s[s.length - 1])];
+    const types = [...tag(trk, "trkseg")].map(s => { const e = [...s.children].find(x => x.localName === "extensions"); return e ? e.textContent.trim() : ""; });
+    const routingType = types.find(t => IHM_TO_MAPY[t]);
+    const color = (trk.getElementsByTagName("Color")[0] || trk.getElementsByTagName("color")[0] || {}).textContent;
+    out.push({ name: val(trk, "name") || fileName, desc: val(trk, "desc"), color, routingType, points, via: segs.length > 1 ? via : [], markers: [] });
+  }
+  for (const rte of tag(doc, "rte")) {
+    const points = [...tag(rte, "rtept")].map(pt);
+    if (points.length >= 2) out.push({ name: val(rte, "name") || fileName, desc: val(rte, "desc"), points, via: points, markers: [] });
+  }
+  const markers = [...tag(doc, "wpt")].map(w => { const p = pt(w); return { lat: p[0], lng: p[1], name: val(w, "name"), desc: val(w, "desc") }; });
+  attachMarkers(out, markers, fileName);
+  return out;
+}
+
+function fromKml(text, fileName) {
+  const doc = new DOMParser().parseFromString(text, "application/xml");
+  if (doc.querySelector("parsererror")) throw new Error("This KML file could not be read.");
+  const coords = s => s.trim().split(/\s+/).map(c => c.split(",").map(Number)).filter(c => c.length >= 2 && !isNaN(c[0])).map(c => [c[1], c[0], c[2]]);
+  const out = [], markers = [];
+  for (const pm of doc.getElementsByTagName("Placemark")) {
+    const name = (pm.getElementsByTagName("name")[0] || {}).textContent || "";
+    const desc = (pm.getElementsByTagName("description")[0] || {}).textContent || "";
+    for (const ls of pm.getElementsByTagName("LineString")) {
+      const points = coords(ls.getElementsByTagName("coordinates")[0].textContent);
+      if (points.length >= 2) out.push({ name: name || fileName, desc, points, via: [], markers: [] });
+    }
+    for (const p of pm.getElementsByTagName("Point")) {
+      const c = coords(p.getElementsByTagName("coordinates")[0].textContent)[0];
+      if (c) markers.push({ lat: c[0], lng: c[1], name, desc });
+    }
+  }
+  attachMarkers(out, markers, fileName);
+  return out;
+}
+
+function fromGeoJson(gj, fileName) {
+  const out = [], markers = [];
+  const feats = gj.type === "FeatureCollection" ? gj.features : gj.type === "Feature" ? [gj] : [{ geometry: gj, properties: {} }];
+  for (const f of feats) {
+    const g = f.geometry || {}, pr = f.properties || {};
+    const lines = g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : [];
+    for (const l of lines) out.push({ name: pr.name || pr.title || fileName, desc: pr.description, points: l.map(c => [c[1], c[0], c[2]]), via: [], markers: [] });
+    if (g.type === "Point") markers.push({ lat: g.coordinates[1], lng: g.coordinates[0], name: pr.name || pr.title, desc: pr.description });
+  }
+  attachMarkers(out, markers, fileName);
+  return out;
+}
+
+function attachMarkers(out, markers, fileName) {
+  if (!markers.length) return;
+  if (out.length) out[0].markers.push(...markers);
+  else out.push({ name: fileName, points: [], via: [], markers });
+}
+
+function haversine(a, b) {
+  const R = 6371000, r = Math.PI / 180;
+  const dLat = (b[0] - a[0]) * r, dLng = (b[1] - a[1]) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+function stats(points) {
+  let dist = 0, up = 0, down = 0;
+  for (let i = 1; i < points.length; i++) {
+    dist += haversine(points[i - 1], points[i]);
+    const a = points[i - 1][2], b = points[i][2];
+    if (a != null && b != null && !isNaN(a) && !isNaN(b)) { if (b > a) up += b - a; else down += a - b; }
+  }
+  return { dist, up, down };
+}
+
+/** Picks the n points that keep the line's shape best, always keeping both ends (greedy Douglas–Peucker). */
+function reduceTo(points, n) {
+  if (points.length <= n) return points.slice();
+  const k = Math.cos(points[0][0] * Math.PI / 180);
+  const xy = points.map(p => [p[1] * k, p[0]]);
+  const off = (i, a, b) => {
+    const [x, y] = xy[i], [x1, y1] = xy[a], [x2, y2] = xy[b];
+    const dx = x2 - x1, dy = y2 - y1, len = dx * dx + dy * dy;
+    const t = len ? Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / len)) : 0;
+    return Math.hypot(x - (x1 + t * dx), y - (y1 + t * dy));
+  };
+  const keep = [0, points.length - 1];
+  while (keep.length < n) {
+    let best = -1, bestD = -1;
+    for (let s = 0; s < keep.length - 1; s++) {
+      for (let i = keep[s] + 1; i < keep[s + 1]; i++) {
+        const d = off(i, keep[s], keep[s + 1]);
+        if (d > bestD) { bestD = d; best = i; }
+      }
+    }
+    if (best < 0) break;
+    keep.push(best);
+    keep.sort((a, b) => a - b);
+  }
+  return keep.map(i => points[i]);
+}
+
+function dedupe(pts) {
+  return pts.filter((p, i) => i === 0 || haversine(pts[i - 1], p) > 5);
+}
+
+function mapyUrl(route, routeType) {
+  const first = route.points[0], last = route.points[route.points.length - 1];
+  let via = dedupe(route.via.length >= 2 ? route.via : []);
+  if (via.length >= 2) {
+    if (haversine(via[0], first) > 5) via.unshift(first);
+    if (haversine(via[via.length - 1], last) > 5) via.push(last);
+  }
+  const pts = via.length >= 2 && via.length <= MAPY_MAX_POINTS ? via : reduceTo(route.points, MAPY_MAX_POINTS);
+  const f = p => `${p[1].toFixed(6)},${p[0].toFixed(6)}`;
+  let url = `https://mapy.com/fnc/v1/route?mapset=outdoor&start=${f(pts[0])}&end=${f(pts[pts.length - 1])}&routeType=${routeType}`;
+  const mid = pts.slice(1, -1);
+  if (mid.length) url += "&waypoints=" + mid.map(f).join(";");
+  return { url, count: pts.length, simplified: !(via.length >= 2 && via.length <= MAPY_MAX_POINTS) };
+}
+
+function xml(s) { return esc(s); }
+
+function toGpx(list) {
+  const lines = ['<?xml version="1.0" encoding="UTF-8"?>',
+    '<gpx version="1.1" creator="IHM to Mapy" xmlns="http://www.topografix.com/GPX/1/1">',
+    `<metadata><name>${xml(list.length === 1 ? list[0].name : "Israel Hiking Map routes")}</name></metadata>`];
+  for (const r of list) for (const m of r.markers) {
+    lines.push(`<wpt lat="${m.lat.toFixed(7)}" lon="${m.lng.toFixed(7)}">${m.name ? `<name>${xml(m.name)}</name>` : ""}${m.desc ? `<desc>${xml(m.desc)}</desc>` : ""}</wpt>`);
+  }
+  for (const r of list) {
+    if (r.points.length < 2) continue;
+    lines.push(`<trk><name>${xml(r.name)}</name>${r.desc ? `<desc>${xml(r.desc)}</desc>` : ""}<trkseg>`);
+    let prev;
+    for (const p of r.points) {
+      if (prev && prev[0] === p[0] && prev[1] === p[1]) continue;
+      const ele = p[2] != null && !isNaN(p[2]) ? `<ele>${(+p[2]).toFixed(1)}</ele>` : "";
+      lines.push(`<trkpt lat="${p[0].toFixed(7)}" lon="${p[1].toFixed(7)}">${ele}</trkpt>`);
+      prev = p;
+    }
+    lines.push("</trkseg></trk>");
+  }
+  lines.push("</gpx>");
+  return lines.join("\n");
+}
+
+function fileName(name) {
+  return ((name || "route").replace(/[\\/:*?"<>|]+/g, "_").trim().slice(0, 80) || "route") + ".gpx";
+}
+
+async function sendToApp(name, text) {
+  const file = new File([text], fileName(name), { type: "application/gpx+xml" });
+  try {
+    await navigator.share({ files: [file], title: name });
+  } catch (err) {
+    if (err.name !== "AbortError") { setStatus("Sharing didn't work, so the GPX was saved instead.", true); download(name, text); }
+  }
+}
+
+function download(name, text) {
+  const safe = fileName(name).slice(0, -4);
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type: "application/gpx+xml" })), download: safe + ".gpx" });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+function km(m) { return m >= 1000 ? (m / 1000).toFixed(1) + " km" : Math.round(m) + " m"; }
+
+function render() {
+  layer.clearLayers();
+  hint.style.display = routes.length ? "none" : "";
+  $("all").style.display = routes.filter(r => r.points.length >= 2).length > 1 ? "inline-flex" : "none";
+  $("routes").innerHTML = routes.map((r, i) => {
+    const s = stats(r.points);
+    const hasLine = r.points.length >= 2;
+    const opts = ROUTE_TYPES.map(([v, t]) => `<option value="${v}"${v === r.routeType ? " selected" : ""}>${t}</option>`).join("");
+    return `<div class="card" data-i="${i}">
+      <h3><span class="sw" style="background:${esc(r.color)}"></span><span dir="auto">${esc(r.name)}</span></h3>
+      <div class="stats">${hasLine ? `${km(s.dist)}${s.up ? ` · ↑ ${Math.round(s.up)} m ↓ ${Math.round(s.down)} m` : ""}` : "No line"}${r.markers.length ? ` · ${r.markers.length} point${r.markers.length > 1 ? "s" : ""}` : ""}</div>
+      ${hasLine ? `<div class="row"><label for="rt${i}">Plan in Mapy.com as</label><select id="rt${i}" data-act="type">${opts}</select></div>` : ""}
+      <div class="row">
+        ${canShareFiles ? `<button type="button" class="mapy" data-act="send">Send to Mapy.com app</button>` : ""}
+        <button type="button" data-act="gpx">${canShareFiles ? "Save GPX" : "Download GPX"}</button>
+        ${hasLine ? `<a class="${canShareFiles ? "btn" : "btn mapy"}" data-act="mapy" target="_blank" rel="noopener">Open in Mapy.com</a>` : ""}
+      </div>
+      <div class="note" data-note></div>
+    </div>`;
+  }).join("");
+  routes.forEach((r, i) => {
+    if (r.points.length >= 2) {
+      const pl = L.polyline(r.points.map(p => [p[0], p[1]]), { color: r.color, weight: 5, opacity: .9 }).addTo(layer);
+      pl.bindTooltip(r.name, { sticky: true });
+      L.circleMarker(r.points[0], { radius: 6, color: "#fff", weight: 2, fillColor: "#1f7a4d", fillOpacity: 1 }).bindTooltip("Start").addTo(layer);
+      L.circleMarker(r.points[r.points.length - 1], { radius: 6, color: "#fff", weight: 2, fillColor: "#c8102e", fillOpacity: 1 }).bindTooltip("End").addTo(layer);
+    }
+    for (const m of r.markers) L.circleMarker([m.lat, m.lng], { radius: 5, color: r.color, weight: 2, fillColor: "#fff", fillOpacity: 1 }).bindTooltip(m.name || "Point").addTo(layer);
+    updateMapyLink(i);
+  });
+  if (layer.getLayers().length) map.fitBounds(layer.getBounds(), { padding: [30, 30] });
+}
+
+function updateMapyLink(i) {
+  const card = document.querySelector(`.card[data-i="${i}"]`), r = routes[i];
+  const a = card && card.querySelector('[data-act="mapy"]');
+  if (!a) return;
+  const m = mapyUrl(r, r.routeType);
+  a.href = m.url;
+  const notes = [];
+  if (m.simplified) notes.push(`Mapy.com takes at most 15 via points, so the link uses ${m.count} points that best follow your line.`);
+  if (r.routingType === "None") notes.push("Parts of this route were drawn as straight lines; Mapy.com will follow paths instead.");
+  card.querySelector("[data-note]").textContent = notes.join(" ");
+}
+
+$("routes").addEventListener("change", e => {
+  if (e.target.dataset.act !== "type") return;
+  const i = +e.target.closest(".card").dataset.i;
+  routes[i].routeType = e.target.value;
+  updateMapyLink(i);
+});
+$("routes").addEventListener("click", e => {
+  const b = e.target.closest('[data-act="gpx"],[data-act="send"]');
+  if (!b) return;
+  const r = routes[+b.closest(".card").dataset.i];
+  if (b.dataset.act === "send") sendToApp(r.name, toGpx([r]));
+  else download(r.name, toGpx([r]));
+});
+$("all").addEventListener("click", () => download("Israel Hiking Map routes", toGpx(routes)));
+
+function addRoutes(list) {
+  if (!list.length) throw new Error("No routes or points were found.");
+  for (const r of list) {
+    r.color = /^#[0-9a-f]{3,8}$/i.test(r.color || "") ? r.color : PALETTE[routes.length % PALETTE.length];
+    r.routeType = IHM_TO_MAPY[r.routingType] || "foot_hiking";
+    routes.push(r);
+  }
+  render();
+}
+
+function shareId(input) {
+  const s = input.trim();
+  const m = s.match(/\/share\/([A-Za-z0-9_-]+)/) || s.match(/[?&]s=([A-Za-z0-9_-]+)/) || s.match(/^([A-Za-z0-9_-]{4,})$/);
+  return m && m[1];
+}
+
+$("shareForm").addEventListener("submit", e => { e.preventDefault(); loadShare($("shareInput").value); });
+
+$("paste").addEventListener("click", async () => {
+  try {
+    const t = await navigator.clipboard.readText();
+    $("shareInput").value = t.trim();
+    if (shareId(t)) loadShare(t);
+  } catch { $("shareInput").focus(); setStatus("Long-press the box and choose Paste."); }
+});
+
+async function loadShare(value) {
+  const id = shareId(value);
+  if (!id) return setStatus("That doesn't look like an Israel Hiking Map share link.", true);
+  setStatus("Loading the shared route…");
+  let lastErr;
+  for (const host of IHM_HOSTS) {
+    try {
+      const res = await fetch(`${host}/api/urls/${encodeURIComponent(id)}`, { headers: { Accept: "application/json" } });
+      if (!res.ok) { lastErr = new Error(`The server answered ${res.status}.`); continue; }
+      const share = camelize(await res.json());
+      const before = routes.length;
+      addRoutes(fromDataContainer(share.dataContainer || {}, share.title));
+      setStatus(`Loaded “${share.title || id}”: ${routes.length - before} route(s).`);
+      $("shareInput").value = "";
+      return;
+    } catch (err) { lastErr = err; }
+  }
+  setStatus(`Couldn't load that share (${lastErr ? lastErr.message : "unknown error"}). You can export the route as GPX from Israel Hiking Map and open the file here instead.`, true);
+}
+
+const startShare = new URLSearchParams(location.search).get("s");
+if (startShare) { $("shareInput").value = startShare; loadShare(startShare); history.replaceState(null, "", location.pathname); }
+
+const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+if (/iPhone|iPad|iPod/.test(navigator.userAgent) && !standalone) $("install").style.display = "block";
+
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+
+async function readFiles(files) {
+  let added = 0;
+  for (const f of files) {
+    try {
+      const text = await f.text();
+      const base = f.name.replace(/\.[^.]+$/, "");
+      const ext = f.name.split(".").pop().toLowerCase();
+      let list;
+      if (ext === "gpx" || /^\s*<\?xml[\s\S]{0,300}<gpx/i.test(text)) list = fromGpx(text, base);
+      else if (ext === "kml") list = fromKml(text, base);
+      else {
+        const j = JSON.parse(text);
+        const c = camelize(j);
+        list = c.routes ? fromDataContainer(j, base) : c.dataContainer ? fromDataContainer(c.dataContainer, c.title || base) : fromGeoJson(j, base);
+      }
+      const before = routes.length;
+      addRoutes(list);
+      added += routes.length - before;
+    } catch (err) {
+      return setStatus(`${f.name}: ${err.message}`, true);
+    }
+  }
+  setStatus(`Added ${added} route(s).`);
+}
+
+$("file").addEventListener("change", e => { readFiles([...e.target.files]); e.target.value = ""; });
+const drop = $("drop");
+["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("on"); }));
+["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("on"); }));
+drop.addEventListener("drop", e => readFiles([...e.dataTransfer.files]));
+
+window.IHM2MAPY = { fromGpx, fromDataContainer, mapyUrl, toGpx, reduceTo, shareId };
+}
+</script>
+</body>
+</html>
