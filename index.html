@@ -413,6 +413,11 @@ function render() {
       <h3><span class="sw" style="background:${esc(r.color)}"></span><span dir="auto">${esc(r.name)}</span></h3>
       <div class="stats">${hasLine ? `${km(s.dist)}${s.up ? ` · ↑ ${Math.round(s.up)} m ↓ ${Math.round(s.down)} m` : ""}` : "No line"}${r.markers.length ? ` · ${r.markers.length} point${r.markers.length > 1 ? "s" : ""}` : ""}</div>
       ${hasLine ? `<div class="row"><label for="rt${i}">Plan in Mapy.com as</label><select id="rt${i}" data-act="type">${opts}</select></div>` : ""}
+      <div class="row">
+        ${canShareFiles ? `<button type="button" class="mapy" data-act="send">Save GPX${r.days.length > 1 ? ` – ${r.days.length} separate days` : ""} for Mapy.com app</button>` : `<button type="button" class="${r.days.length > 1 ? "mapy" : ""}" data-act="gpx">Download GPX${r.days.length > 1 ? ` – ${r.days.length} separate days` : ""}</button>`}
+        ${hasLine && r.days.length < 2 ? `<a class="${canShareFiles ? "btn" : "btn mapy"}" data-act="mapy" target="_blank" rel="noopener">Open in Mapy.com</a>` : ""}
+      </div>
+      ${r.days.length > 1 ? `<p class="dh">Mapy.com imports this file as ${r.days.length} separate routes, one per day, with all your points. A day's <i>Open in Mapy.com</i> opens only that day in the planner, which holds one route at a time.</p>` : ""}
       ${r.days.length > 1 ? `<div class="days"><div class="dh">Split into ${r.days.length} days at the night camps</div>${r.days.map((d, k) => {
         const ds = stats(d.points);
         return `<div class="day" data-day="${k}">
@@ -422,10 +427,6 @@ function render() {
             <a class="btn" data-act="mapy-day" target="_blank" rel="noopener">Open in Mapy.com</a>
           </div></div>`;
       }).join("")}</div>` : ""}
-      <div class="row">
-        ${canShareFiles ? `<button type="button" class="mapy" data-act="send">Save GPX${r.days.length > 1 ? ` (all ${r.days.length} days)` : ""} for Mapy.com app</button>` : `<button type="button" data-act="gpx">Download GPX${r.days.length > 1 ? ` (all ${r.days.length} days)` : ""}</button>`}
-        ${hasLine ? `<a class="${canShareFiles ? "btn" : "btn mapy"}" data-act="mapy" target="_blank" rel="noopener">Open ${r.days.length > 1 ? "whole route " : ""}in Mapy.com</a>` : ""}
-      </div>
       <div class="note" data-note></div>
       ${canShareFiles ? `<ol class="steps" data-steps hidden>
         <li>In the sheet, tap <b>Mapy.com</b> if it's there. Usually it isn't, so tap <b>Save to Files</b> and save.</li>
@@ -455,12 +456,12 @@ function render() {
 
 function updateMapyLink(i) {
   const card = document.querySelector(`.card[data-i="${i}"]`), r = routes[i];
-  const a = card && card.querySelector('[data-act="mapy"]');
-  if (!a) return;
+  if (!card || r.points.length < 2) return;
+  const a = card.querySelector('[data-act="mapy"]');
   const m = mapyUrl(r, r.routeType);
-  a.href = m.url;
+  if (a) a.href = m.url;
   const notes = [];
-  if (m.simplified) notes.push(`Mapy.com takes at most 15 via points, so the link uses ${m.count} points that best follow your line.${r.days.length > 1 ? " The links for each day follow your line more closely." : ""}`);
+  if (a && m.simplified) notes.push(`Mapy.com takes at most 15 via points, so the link uses ${m.count} points that best follow your line.${r.days.length > 1 ? " The links for each day follow your line more closely." : ""}`);
   if (r.routingType === "None") notes.push("Parts of this route were drawn as straight lines; Mapy.com will follow paths instead.");
   card.querySelector("[data-note]").textContent = notes.join(" ");
   card.querySelectorAll(".day").forEach(row => {
@@ -528,7 +529,7 @@ async function loadShare(value) {
       const list = mergeDuplicates(fromDataContainer(share.dataContainer || {}, share.title));
       if (list.length === 1 && (share.title || "").trim()) list[0].name = share.title.trim();
       addRoutes(list);
-      setStatus(`Loaded “${share.title || id}”: ${routes.length - before} route(s).`);
+      setStatus(`Loaded \u2068${(share.title || id).trim()}\u2069 (${routes.length - before} route${routes.length - before === 1 ? "" : "s"}).`);
       $("shareInput").value = "";
       return;
     } catch (err) { lastErr = err; }
