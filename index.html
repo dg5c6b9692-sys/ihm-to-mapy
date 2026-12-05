@@ -42,6 +42,9 @@ button:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible
 .row label{font-size:14px;color:var(--mute)}
 .row select{flex:1 1 150px;padding:8px 10px}
 .note{font-size:13px;color:var(--warn);margin-top:8px}.note:empty{display:none}
+.days{margin-top:10px;border-top:1px solid var(--line)}.dh{font-size:13px;color:var(--mute);margin:8px 0 2px}
+.day{padding:8px 0;border-bottom:1px solid var(--line)}.dt{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.dt .stats{margin:0}
+.day .row{margin-top:6px}.day .row .btn,.day .row button{min-height:40px;font-size:14px}
 .steps{margin:12px 0 0;padding:12px 14px 12px 32px;background:light-dark(#e8f3ec,#1c2c24);border-radius:10px;font-size:14px}.steps li{margin:4px 0}
 #all{display:none;margin-top:14px}
 details{margin-top:26px;font-size:14px;color:var(--mute)}details summary{cursor:pointer;color:var(--ink);font-weight:500}
@@ -260,6 +263,68 @@ function reduceTo(points, n) {
   return keep.map(i => points[i]);
 }
 
+const NIGHT_RE = /חניון\s*לילה|חנ"?ל|לינה|לילה|camp|night|overnight|bivouac/i;
+const DAY_COLORS = ["#1d5fbf", "#d9730d", "#9b4dca", "#0f8b8d", "#c8102e", "#1f7a4d"];
+
+function cumulative(points) {
+  const c = [0];
+  for (let i = 1; i < points.length; i++) c.push(c[i - 1] + haversine(points[i - 1], points[i]));
+  return c;
+}
+
+function nearestIndex(points, lat, lng) {
+  let best = 0, bestD = Infinity;
+  for (let i = 0; i < points.length; i++) {
+    const d = haversine(points[i], [lat, lng]);
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  return { i: best, d: bestD };
+}
+
+/**
+ * Splits a multi-day route at its night-camp points (named like "חניון לילה", "לינה" or "camp"), so each day
+ * can go to Mapy.com as its own route with its own 15 via points. Camps more than 1.5 km off the line are ignored.
+ */
+function splitDays(r) {
+  if (r.points.length < 2 || !r.markers.length) return [];
+  const cum = cumulative(r.points), total = cum[cum.length - 1];
+  const cuts = r.markers.filter(m => NIGHT_RE.test(m.name || ""))
+    .map(m => nearestIndex(r.points, m.lat, m.lng))
+    .filter(c => c.d <= 1500 && cum[c.i] > 500 && cum[c.i] < total - 500)
+    .map(c => c.i);
+  const idx = [...new Set(cuts)].sort((a, b) => a - b);
+  if (!idx.length) return [];
+  const bounds = [0, ...idx, r.points.length - 1];
+  const viaIdx = r.via.map(v => nearestIndex(r.points, v[0], v[1]).i);
+  const markerIdx = r.markers.map(m => nearestIndex(r.points, m.lat, m.lng).i);
+  const word = /[\u0590-\u05FF]/.test(r.name) ? "יום" : "Day";
+  const last = bounds.length - 2;
+  return bounds.slice(0, -1).map((a, k) => {
+    const b = bounds[k + 1];
+    return {
+      name: `${r.name} – ${word} ${k + 1}`, label: `${word} ${k + 1}`, desc: r.desc, color: DAY_COLORS[k % DAY_COLORS.length],
+      routingType: r.routingType, points: r.points.slice(a, b + 1),
+      via: [r.points[a], ...r.via.filter((v, j) => viaIdx[j] > a && viaIdx[j] < b), r.points[b]],
+      markers: r.markers.filter((m, j) => (k === 0 || markerIdx[j] > a) && (k === last || markerIdx[j] <= b))
+    };
+  });
+}
+
+/** Shares sometimes hold the same line twice; keeps one copy and merges their points. */
+function mergeDuplicates(list, existing = []) {
+  const out = [];
+  const key = r => r.points.length >= 2 ? JSON.stringify(r.points.map(p => [+p[0].toFixed(6), +p[1].toFixed(6)])) : null;
+  for (const r of list) {
+    const k = key(r);
+    const twin = k && [...existing, ...out].find(o => key(o) === k);
+    if (!twin) { out.push(r); continue; }
+    for (const m of r.markers) {
+      if (!twin.markers.some(t => t.lat === m.lat && t.lng === m.lng && t.name === m.name)) twin.markers.push(m);
+    }
+  }
+  return out;
+}
+
 function dedupe(pts) {
   return pts.filter((p, i) => i === 0 || haversine(pts[i - 1], p) > 5);
 }
@@ -285,10 +350,12 @@ function toGpx(list) {
   const lines = ['<?xml version="1.0" encoding="UTF-8"?>',
     '<gpx version="1.1" creator="IHM to Mapy" xmlns="http://www.topografix.com/GPX/1/1">',
     `<metadata><name>${xml(list.length === 1 ? list[0].name : "Israel Hiking Map routes")}</name></metadata>`];
+  let n = 0;
   for (const r of list) for (const m of r.markers) {
-    lines.push(`<wpt lat="${m.lat.toFixed(7)}" lon="${m.lng.toFixed(7)}">${m.name ? `<name>${xml(m.name)}</name>` : ""}${m.desc ? `<desc>${xml(m.desc)}</desc>` : ""}</wpt>`);
+    const name = (m.name || "").trim() || `Point ${++n}`;
+    lines.push(`<wpt lat="${m.lat.toFixed(7)}" lon="${m.lng.toFixed(7)}"><name>${xml(name)}</name>${m.desc ? `<desc>${xml(m.desc.trim())}</desc>` : ""}</wpt>`);
   }
-  for (const r of list) {
+  for (const r of list.flatMap(r => r.days && r.days.length > 1 ? r.days : [r])) {
     if (r.points.length < 2) continue;
     lines.push(`<trk><name>${xml(r.name)}</name>${r.desc ? `<desc>${xml(r.desc)}</desc>` : ""}<trkseg>`);
     let prev;
@@ -346,27 +413,41 @@ function render() {
       <h3><span class="sw" style="background:${esc(r.color)}"></span><span dir="auto">${esc(r.name)}</span></h3>
       <div class="stats">${hasLine ? `${km(s.dist)}${s.up ? ` · ↑ ${Math.round(s.up)} m ↓ ${Math.round(s.down)} m` : ""}` : "No line"}${r.markers.length ? ` · ${r.markers.length} point${r.markers.length > 1 ? "s" : ""}` : ""}</div>
       ${hasLine ? `<div class="row"><label for="rt${i}">Plan in Mapy.com as</label><select id="rt${i}" data-act="type">${opts}</select></div>` : ""}
+      ${r.days.length > 1 ? `<div class="days"><div class="dh">Split into ${r.days.length} days at the night camps</div>${r.days.map((d, k) => {
+        const ds = stats(d.points);
+        return `<div class="day" data-day="${k}">
+          <div class="dt"><span class="sw" style="background:${d.color}"></span><b dir="auto">${esc(d.label)}</b><span class="stats">${km(ds.dist)}${ds.up ? ` · ↑ ${Math.round(ds.up)} m` : ""}${d.markers.length ? ` · ${d.markers.length} pt` : ""}</span></div>
+          <div class="row">
+            <button type="button" data-act="${canShareFiles ? "send" : "gpx"}">GPX</button>
+            <a class="btn" data-act="mapy-day" target="_blank" rel="noopener">Open in Mapy.com</a>
+          </div></div>`;
+      }).join("")}</div>` : ""}
       <div class="row">
-        ${canShareFiles ? `<button type="button" class="mapy" data-act="send">Save GPX for Mapy.com app</button>` : `<button type="button" data-act="gpx">Download GPX</button>`}
-        ${hasLine ? `<a class="${canShareFiles ? "btn" : "btn mapy"}" data-act="mapy" target="_blank" rel="noopener">Open in Mapy.com</a>` : ""}
+        ${canShareFiles ? `<button type="button" class="mapy" data-act="send">Save GPX${r.days.length > 1 ? ` (all ${r.days.length} days)` : ""} for Mapy.com app</button>` : `<button type="button" data-act="gpx">Download GPX${r.days.length > 1 ? ` (all ${r.days.length} days)` : ""}</button>`}
+        ${hasLine ? `<a class="${canShareFiles ? "btn" : "btn mapy"}" data-act="mapy" target="_blank" rel="noopener">Open ${r.days.length > 1 ? "whole route " : ""}in Mapy.com</a>` : ""}
       </div>
       <div class="note" data-note></div>
       ${canShareFiles ? `<ol class="steps" data-steps hidden>
         <li>In the sheet, tap <b>Mapy.com</b> if it's there. Usually it isn't, so tap <b>Save to Files</b> and save.</li>
         <li>Open the <b>Files</b> app and tap the file <b dir="auto">${esc(fileName(r.name))}</b>.</li>
         <li>Tap the Share button, then <b>Mapy.com</b> (look under <i>More</i>). Or, in the Mapy.com app: <i>My Maps → Import GPX</i> and pick the file.</li>
+        ${r.days.length > 1 ? `<li>The full GPX holds one route per day plus all your points, so Mapy.com lists each day separately.</li>` : ""}
         <li>Mapy.com shows a preview. Tap <b>Save selected</b> and choose the <b>Saved</b> folder (or any folder). Mapy.com always asks for this step; it can't be skipped.</li>
       </ol>` : ""}
     </div>`;
   }).join("");
   routes.forEach((r, i) => {
     if (r.points.length >= 2) {
-      const pl = L.polyline(r.points.map(p => [p[0], p[1]]), { color: r.color, weight: 5, opacity: .9 }).addTo(layer);
-      pl.bindTooltip(r.name, { sticky: true });
+      for (const part of r.days.length > 1 ? r.days : [r]) {
+        L.polyline(part.points.map(p => [p[0], p[1]]), { color: part.color, weight: 5, opacity: .9 }).bindTooltip(part.name, { sticky: true }).addTo(layer);
+      }
       L.circleMarker(r.points[0], { radius: 6, color: "#fff", weight: 2, fillColor: "#1f7a4d", fillOpacity: 1 }).bindTooltip("Start").addTo(layer);
       L.circleMarker(r.points[r.points.length - 1], { radius: 6, color: "#fff", weight: 2, fillColor: "#c8102e", fillOpacity: 1 }).bindTooltip("End").addTo(layer);
     }
-    for (const m of r.markers) L.circleMarker([m.lat, m.lng], { radius: 5, color: r.color, weight: 2, fillColor: "#fff", fillOpacity: 1 }).bindTooltip(m.name || "Point").addTo(layer);
+    for (const m of r.markers) {
+      const night = NIGHT_RE.test(m.name || "");
+      L.circleMarker([m.lat, m.lng], { radius: night ? 7 : 5, color: night ? "#1d2a24" : r.color, weight: 2, fillColor: night ? "#f0c062" : "#fff", fillOpacity: 1 }).bindTooltip(m.name || "Point").addTo(layer);
+    }
     updateMapyLink(i);
   });
   if (layer.getLayers().length) map.fitBounds(layer.getBounds(), { padding: [30, 30] });
@@ -379,9 +460,13 @@ function updateMapyLink(i) {
   const m = mapyUrl(r, r.routeType);
   a.href = m.url;
   const notes = [];
-  if (m.simplified) notes.push(`Mapy.com takes at most 15 via points, so the link uses ${m.count} points that best follow your line.`);
+  if (m.simplified) notes.push(`Mapy.com takes at most 15 via points, so the link uses ${m.count} points that best follow your line.${r.days.length > 1 ? " The links for each day follow your line more closely." : ""}`);
   if (r.routingType === "None") notes.push("Parts of this route were drawn as straight lines; Mapy.com will follow paths instead.");
   card.querySelector("[data-note]").textContent = notes.join(" ");
+  card.querySelectorAll(".day").forEach(row => {
+    const d = r.days[+row.dataset.day];
+    row.querySelector('[data-act="mapy-day"]').href = mapyUrl(d, r.routeType).url;
+  });
 }
 
 $("routes").addEventListener("change", e => {
@@ -394,16 +479,20 @@ $("routes").addEventListener("click", e => {
   const b = e.target.closest('[data-act="gpx"],[data-act="send"]');
   if (!b) return;
   const r = routes[+b.closest(".card").dataset.i];
-  if (b.dataset.act === "send") sendToApp(b.closest(".card"), r.name, toGpx([r]));
-  else download(r.name, toGpx([r]));
+  const row = b.closest(".day");
+  const item = row ? r.days[+row.dataset.day] : r;
+  if (b.dataset.act === "send") sendToApp(b.closest(".card"), item.name, toGpx([item]));
+  else download(item.name, toGpx([item]));
 });
 $("all").addEventListener("click", () => download("Israel Hiking Map routes", toGpx(routes)));
 
 function addRoutes(list) {
   if (!list.length) throw new Error("No routes or points were found.");
+  list = mergeDuplicates(list, routes);
   for (const r of list) {
     r.color = /^#[0-9a-f]{3,8}$/i.test(r.color || "") ? r.color : PALETTE[routes.length % PALETTE.length];
     r.routeType = IHM_TO_MAPY[r.routingType] || "foot_hiking";
+    r.days = splitDays(r);
     routes.push(r);
   }
   render();
@@ -436,7 +525,9 @@ async function loadShare(value) {
       if (!res.ok) { lastErr = new Error(`The server answered ${res.status}.`); continue; }
       const share = camelize(await res.json());
       const before = routes.length;
-      addRoutes(fromDataContainer(share.dataContainer || {}, share.title));
+      const list = mergeDuplicates(fromDataContainer(share.dataContainer || {}, share.title));
+      if (list.length === 1 && (share.title || "").trim()) list[0].name = share.title.trim();
+      addRoutes(list);
       setStatus(`Loaded “${share.title || id}”: ${routes.length - before} route(s).`);
       $("shareInput").value = "";
       return;
@@ -484,7 +575,7 @@ const drop = $("drop");
 ["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("on"); }));
 drop.addEventListener("drop", e => readFiles([...e.dataTransfer.files]));
 
-window.IHM2MAPY = { fromGpx, fromDataContainer, mapyUrl, toGpx, reduceTo, shareId };
+window.IHM2MAPY = { splitDays, mergeDuplicates, fromGpx, fromDataContainer, mapyUrl, toGpx, reduceTo, shareId };
 }
 </script>
 </body>
