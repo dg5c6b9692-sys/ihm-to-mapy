@@ -1,4 +1,4 @@
-const CACHE = "ihm2mapy-v8";
+const CACHE = "ihm2mapy-v9";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./convert.js",
   "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css", "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"];
 

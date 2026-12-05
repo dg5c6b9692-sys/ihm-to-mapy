@@ -5,7 +5,7 @@
 import { fetchShare, shareToRoutes, mapyUrl, toGpx } from "./convert.js";
 
 const SITE = "https://dg5c6b9692-sys.github.io/ihm-to-mapy/";
-const SERVICE = "https://ihm-to-mapy.ihm2mapy.workers.dev";
+const SERVICE = "https://ihm-to-mapy.pages.dev";
 const SHARES = { qX9G0Ecdci: { routes: 1, days: 3, points: 10 }, "5t3bbJQXoz": { routes: 4, days: 0, points: 7 } };
 let failed = 0;
 

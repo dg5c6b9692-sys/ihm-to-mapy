@@ -116,7 +116,7 @@ const ROUTE_TYPES = [
 const $ = id => document.getElementById(id);
 let routes = [];
 const shareIds = [];
-const GPX_SERVICE = "https://ihm-to-mapy.ihm2mapy.workers.dev";
+const GPX_SERVICE = "https://ihm-to-mapy.pages.dev";
 const canShareFiles = (() => {
   try { return !!(navigator.canShare && navigator.canShare({ files: [new File(["x"], "t.gpx", { type: "application/gpx+xml" })] })); } catch { return false; }
 })();
